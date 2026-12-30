@@ -318,7 +318,7 @@ function renderFinal() {
       <h1>${COPY.finalLead}</h1>
       <img class="final-photo" src="${photoSrc}" alt="${COPY.photoAlt}" />
       <p class="countdown">${birthdayMessage()}</p>
-      <p>Has superat les tres proves. Ara toca celebrar-ho.</p>
+      <p>Has superat les tres proves. Ara toca celebrar-ho!</p>
     </section>
     <button class="btn ghost" data-action="reset">${COPY.resetButton}</button>
   `);

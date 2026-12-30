@@ -78,7 +78,7 @@ export const COPY = {
       : `Queden ${days} dies per complir els trenta`,
   birthdayToday: "Avui compleixes els trenta!",
   birthdayPassed: "Ja has complert els trenta!",
-  finalLead: `Per molts anys, ${PLAYER_NAME}.`,
+  finalLead: `Ja queda menys ${PLAYER_NAME}!`,
 };
 
 export function normalizeCountryId(id) {
