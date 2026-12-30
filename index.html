@@ -8,12 +8,21 @@
     />
     <meta name="theme-color" content="#12081f" />
     <title>Cap als trenta</title>
+    <script>
+      (function () {
+        var redirect = sessionStorage.getItem("cap30-redirect");
+        if (!redirect) return;
+        sessionStorage.removeItem("cap30-redirect");
+        var url = new URL(redirect, location.origin);
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+      })();
+    </script>
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>"
     />
-    <script type="module" crossorigin src="./assets/index-DpQepUXC.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C-MR3WFS.css">
+    <script type="module" crossorigin src="./assets/index-DMonXHou.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-i4YJFt8d.css">
   </head>
   <body>
     <div id="app"></div>
