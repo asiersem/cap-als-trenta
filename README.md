@@ -21,4 +21,4 @@ Posa la foto a `public/arnau.jpg`. Si no hi és, es mostra un marc provisional.
 npm run build
 ```
 
-La carpeta `dist/` es pot pujar a qualsevol hosting estàtic. El desplegament a GitHub Pages es fa sol en pujar canvis a `master`.
+La carpeta `dist/` es pot pujar a qualsevol hosting estàtic.
