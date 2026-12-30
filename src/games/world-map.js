@@ -1,7 +1,7 @@
 import { geoNaturalEarth1, geoPath, geoCentroid } from "d3-geo";
 import { feature } from "topojson-client";
 import atlas from "world-atlas/countries-50m.json";
-import { COUNTRIES, normalizeCountryId } from "../data/game-data.js";
+import { COPY, COUNTRIES, normalizeCountryId } from "../data/game-data.js";
 
 const TARGETS = new Map(COUNTRIES.map((country) => [country.id, country]));
 
@@ -9,7 +9,7 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete }) {
+export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete, onLoupeChange }) {
   const found = new Set(foundCountries.map(normalizeCountryId));
   const countries = feature(atlas, atlas.objects.countries).features;
   const width = 960;
@@ -26,10 +26,22 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
   root.innerHTML = `
     <div class="map-shell">
       <svg class="world-map" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mapa mundial"></svg>
+      <div class="map-loupe" hidden>
+        <svg class="map-loupe-svg" viewBox="0 0 148 148" role="img" aria-label="Lupa del mapa"></svg>
+      </div>
+      <button type="button" class="map-loupe-btn" aria-pressed="false" aria-label="${COPY.mapLoupe}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
+          <path d="M14.5 14.5 L20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+        </svg>
+      </button>
     </div>
   `;
 
   const svg = root.querySelector(".world-map");
+  const loupe = root.querySelector(".map-loupe");
+  const loupeSvg = root.querySelector(".map-loupe-svg");
+  const loupeBtn = root.querySelector(".map-loupe-btn");
   const viewport = document.createElementNS("http://www.w3.org/2000/svg", "g");
   viewport.setAttribute("class", "map-viewport");
   svg.appendChild(viewport);
@@ -46,6 +58,22 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
   viewport.appendChild(hitLayer);
 
   const shapes = new Map();
+  const loupeShapes = new Map();
+  const loupeLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  loupeSvg.appendChild(loupeLayer);
+  const loupeFocus = { x: width / 2, y: height / 2 };
+  const LOUPE_ZOOM = 14;
+  const LOUPE_SIZE = 148;
+  const smallTargets = [];
+  let loupeOpen = false;
+
+  const loupeOcean = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  loupeOcean.setAttribute("x", "0");
+  loupeOcean.setAttribute("y", "0");
+  loupeOcean.setAttribute("width", String(width));
+  loupeOcean.setAttribute("height", String(height));
+  loupeOcean.setAttribute("class", "map-ocean");
+  loupeLayer.appendChild(loupeOcean);
 
   for (const country of countries) {
     const id = normalizeCountryId(country.id);
@@ -60,6 +88,15 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
     countryLayer.appendChild(node);
     shapes.set(id, node);
 
+    const loupeNode = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    loupeNode.setAttribute("d", d);
+    loupeNode.setAttribute("class", "map-country");
+    loupeNode.setAttribute("vector-effect", "non-scaling-stroke");
+    loupeNode.dataset.id = id;
+    if (found.has(id)) loupeNode.classList.add("is-found");
+    loupeLayer.appendChild(loupeNode);
+    loupeShapes.set(id, loupeNode);
+
     const bounds = path.bounds(country);
     const bw = bounds[1][0] - bounds[0][0];
     const bh = bounds[1][1] - bounds[0][1];
@@ -72,8 +109,15 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
       hit.setAttribute("class", "map-hit");
       hit.dataset.id = id;
       hitLayer.appendChild(hit);
+      smallTargets.push({ id, x: cx, y: cy });
     }
   }
+
+  const loupeMarker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  loupeMarker.setAttribute("class", "map-loupe-marker");
+  loupeMarker.setAttribute("r", "10");
+  loupeMarker.setAttribute("visibility", "hidden");
+  viewport.appendChild(loupeMarker);
 
   const transform = { x: 0, y: 0, k: 1 };
   const pointers = new Map();
@@ -86,6 +130,38 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
       "transform",
       `translate(${transform.x} ${transform.y}) scale(${transform.k})`,
     );
+    loupeMarker.setAttribute("r", String(10 / transform.k));
+    loupeMarker.setAttribute("stroke-width", String(2 / transform.k));
+    updateLoupe();
+  }
+
+  function updateLoupe() {
+    loupeLayer.setAttribute(
+      "transform",
+      `translate(${LOUPE_SIZE / 2} ${LOUPE_SIZE / 2}) scale(${LOUPE_ZOOM}) translate(${-loupeFocus.x} ${-loupeFocus.y})`,
+    );
+    loupeMarker.setAttribute("cx", String(loupeFocus.x));
+    loupeMarker.setAttribute("cy", String(loupeFocus.y));
+  }
+
+  function setLoupeOpen(open) {
+    loupeOpen = open;
+    loupe.hidden = !open;
+    loupeBtn.classList.toggle("is-active", open);
+    loupeBtn.setAttribute("aria-pressed", String(open));
+    loupeBtn.setAttribute("aria-label", open ? COPY.mapLoupeOn : COPY.mapLoupe);
+    loupeMarker.setAttribute("visibility", open ? "visible" : "hidden");
+    if (open) {
+      loupeFocus.x = (width / 2 - transform.x) / transform.k;
+      loupeFocus.y = (height / 2 - transform.y) / transform.k;
+      updateLoupe();
+    }
+    onLoupeChange?.(open);
+  }
+
+  function syncCountryClass(id, className, enabled) {
+    shapes.get(id)?.classList.toggle(className, enabled);
+    loupeShapes.get(id)?.classList.toggle(className, enabled);
   }
 
   function zoomAt(factor, cx = width / 2, cy = height / 2) {
@@ -105,11 +181,13 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
   }
 
   function clientToSvg(event) {
-    const rect = svg.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * width,
-      y: ((event.clientY - rect.top) / rect.height) * height,
-    };
+    const point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x: width / 2, y: height / 2 };
+    const local = point.matrixTransform(ctm.inverse());
+    return { x: local.x, y: local.y };
   }
 
   function pickCountry(event) {
@@ -138,12 +216,11 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
 
   function markFound(id) {
     found.add(id);
-    shapes.get(id)?.classList.add("is-found");
+    syncCountryClass(id, "is-found", true);
     if (found.size === COUNTRIES.length) onComplete?.([...found]);
   }
 
-  function handleTap(event) {
-    const id = pickCountry(event);
+  function selectCountry(id) {
     if (!id) return;
     if (found.has(id)) return;
     if (TARGETS.has(id)) {
@@ -151,9 +228,51 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
       onHit?.(TARGETS.get(id));
       return;
     }
-    shapes.get(id)?.classList.add("is-miss");
-    setTimeout(() => shapes.get(id)?.classList.remove("is-miss"), 280);
+    syncCountryClass(id, "is-miss", true);
+    setTimeout(() => syncCountryClass(id, "is-miss", false), 280);
     onMiss?.(id);
+  }
+
+  function handleTap(event) {
+    if (loupeOpen) {
+      const point = clientToSvg(event);
+      loupeFocus.x = (point.x - transform.x) / transform.k;
+      loupeFocus.y = (point.y - transform.y) / transform.k;
+      updateLoupe();
+      return;
+    }
+    selectCountry(pickCountry(event));
+  }
+
+  function loupeClientToMap(event) {
+    const rect = loupeSvg.getBoundingClientRect();
+    const lx = ((event.clientX - rect.left) / rect.width) * LOUPE_SIZE;
+    const ly = ((event.clientY - rect.top) / rect.height) * LOUPE_SIZE;
+    return {
+      x: loupeFocus.x + (lx - LOUPE_SIZE / 2) / LOUPE_ZOOM,
+      y: loupeFocus.y + (ly - LOUPE_SIZE / 2) / LOUPE_ZOOM,
+    };
+  }
+
+  function pickLoupeCountry(event) {
+    const stack = document.elementsFromPoint(event.clientX, event.clientY);
+    const countryEl = stack.find(
+      (el) => el.classList?.contains("map-country") && loupeSvg.contains(el),
+    );
+    if (countryEl?.dataset.id) return countryEl.dataset.id;
+
+    const point = loupeClientToMap(event);
+    const maxDist = 16 / LOUPE_ZOOM;
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const target of smallTargets) {
+      const dist = Math.hypot(point.x - target.x, point.y - target.y);
+      if (dist <= maxDist && dist < nearestDist) {
+        nearest = target.id;
+        nearestDist = dist;
+      }
+    }
+    return nearest;
   }
 
   svg.addEventListener("pointerdown", (event) => {
@@ -187,9 +306,10 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
     const dy = event.clientY - prev.y;
     if (Math.hypot(dx, dy) > 3) moved = true;
     if (!moved) return;
-    const rect = svg.getBoundingClientRect();
-    transform.x += (dx / rect.width) * width;
-    transform.y += (dy / rect.height) * height;
+    const prevPoint = clientToSvg({ clientX: prev.x, clientY: prev.y });
+    const nextPoint = clientToSvg(event);
+    transform.x += nextPoint.x - prevPoint.x;
+    transform.y += nextPoint.y - prevPoint.y;
     applyTransform();
   });
 
@@ -214,6 +334,40 @@ export function mountWorldMap(root, { foundCountries, onHit, onMiss, onComplete 
     },
     { passive: false },
   );
+
+  loupeBtn.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+  });
+  loupeBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setLoupeOpen(!loupeOpen);
+  });
+
+  let loupeMoved = false;
+  let loupeStart = null;
+  loupeSvg.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+    loupeSvg.setPointerCapture(event.pointerId);
+    loupeStart = { x: event.clientX, y: event.clientY };
+    loupeMoved = false;
+  });
+  loupeSvg.addEventListener("pointermove", (event) => {
+    if (!loupeStart) return;
+    const dx = event.clientX - loupeStart.x;
+    const dy = event.clientY - loupeStart.y;
+    if (Math.hypot(dx, dy) > 3) loupeMoved = true;
+    if (!loupeMoved) return;
+    const rect = loupeSvg.getBoundingClientRect();
+    loupeFocus.x -= (dx / rect.width) * (LOUPE_SIZE / LOUPE_ZOOM);
+    loupeFocus.y -= (dy / rect.height) * (LOUPE_SIZE / LOUPE_ZOOM);
+    loupeStart = { x: event.clientX, y: event.clientY };
+    updateLoupe();
+  });
+  loupeSvg.addEventListener("pointerup", (event) => {
+    event.stopPropagation();
+    if (loupeStart && !loupeMoved) selectCountry(pickLoupeCountry(event));
+    loupeStart = null;
+  });
 
   applyTransform();
 

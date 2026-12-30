@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ca">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cap als trenta</title>
+    <script>
+      (function () {
+        var parts = location.pathname.split("/").filter(Boolean);
+        var last = parts[parts.length - 1];
+        if (last === "1" || last === "2" || last === "3" || last === "4") {
+          parts.pop();
+        }
+        var base = "/" + parts.join("/") + (parts.length ? "/" : "");
+        sessionStorage.setItem("cap30-redirect", location.href);
+        location.replace(base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -5,6 +5,11 @@ const DEFAULT_STATE = {
   foundWords: [],
   foundCountries: [],
   pacmanWon: false,
+  started: {
+    wordsearch: false,
+    map: false,
+    pacman: false,
+  },
 };
 
 export function loadProgress() {
@@ -19,9 +24,18 @@ export function loadProgress() {
       foundCountries: Array.isArray(parsed.foundCountries)
         ? parsed.foundCountries
         : [],
+      started: {
+        ...DEFAULT_STATE.started,
+        ...(parsed.started ?? {}),
+      },
     };
   } catch {
-    return { ...DEFAULT_STATE, foundWords: [], foundCountries: [] };
+    return {
+      ...DEFAULT_STATE,
+      foundWords: [],
+      foundCountries: [],
+      started: { ...DEFAULT_STATE.started },
+    };
   }
 }
 
@@ -31,7 +45,12 @@ export function saveProgress(state) {
 
 export function resetProgress() {
   localStorage.removeItem(STORAGE_KEY);
-  return { ...DEFAULT_STATE, foundWords: [], foundCountries: [] };
+  return {
+    ...DEFAULT_STATE,
+    foundWords: [],
+    foundCountries: [],
+    started: { ...DEFAULT_STATE.started },
+  };
 }
 
 export function hasSavedProgress(state) {

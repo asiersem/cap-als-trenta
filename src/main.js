@@ -15,8 +15,15 @@ import {
 import { mountWordSearch } from "./games/wordsearch.js";
 import { mountWorldMap } from "./games/world-map.js";
 import { mountPacman } from "./games/pacman.js";
+import {
+  assetUrl,
+  restoreRedirect,
+  screenFromPath,
+  syncUrl,
+} from "./routes.js";
 
 const app = document.querySelector("#app");
+restoreRedirect();
 let state = loadProgress();
 let cleanup = null;
 
@@ -24,9 +31,10 @@ function persist() {
   saveProgress(state);
 }
 
-function setScreen(screen) {
+function setScreen(screen, { replace = false, sync = true } = {}) {
   state.screen = screen;
   persist();
+  if (sync) syncUrl(screen, { replace });
   render();
 }
 
@@ -68,26 +76,55 @@ function renderStart() {
 
   app.querySelector("[data-action=reset]")?.addEventListener("click", () => {
     state = resetProgress();
+    setScreen("start", { replace: true });
+  });
+}
+
+function renderBriefing({ level, title, help, challenge }) {
+  shell(
+    `
+    <section class="arcade-frame hero">
+      <p class="kicker">${COPY.levelLabel(level)}</p>
+      <h1>${title}</h1>
+      <p>${help}</p>
+    </section>
+    <button class="btn" data-action="begin">${COPY.briefStart}</button>
+  `,
+    "screen-brief",
+  );
+
+  app.querySelector("[data-action=begin]").addEventListener("click", () => {
+    unlockAudio();
+    sfx.tap();
+    state.started[challenge] = true;
+    persist();
     render();
   });
 }
 
 function renderWordSearch() {
+  if (!state.started.wordsearch && state.foundWords.length === 0) {
+    renderBriefing({
+      level: 1,
+      title: COPY.wordsearchTitle,
+      help: COPY.wordsearchHelp,
+      challenge: "wordsearch",
+    });
+    return;
+  }
+
   shell(
     `
     <div class="topbar">
       <p class="level-chip">${COPY.levelLabel(1)}</p>
       <p class="hud">${state.foundWords.length}/${WORDS.length}</p>
     </div>
-    <section class="arcade-frame">
-      <h2>${COPY.wordsearchTitle}</h2>
-      <p class="help">${COPY.wordsearchHelp}</p>
-    </section>
+    <h2 class="play-title">${COPY.wordsearchTitle}</h2>
     <div id="game-root"></div>
     <p class="feedback" id="feedback"></p>
     <button class="btn" data-action="next" ${state.foundWords.length === WORDS.length ? "" : "disabled"}>${COPY.nextButton}</button>
   `,
-    "screen-wordsearch",
+    "screen-wordsearch screen-play",
   );
 
   const feedback = app.querySelector("#feedback");
@@ -118,16 +155,23 @@ function renderWordSearch() {
 }
 
 function renderMap() {
+  if (!state.started.map && state.foundCountries.length === 0) {
+    renderBriefing({
+      level: 2,
+      title: COPY.mapTitle,
+      help: COPY.mapHelp,
+      challenge: "map",
+    });
+    return;
+  }
+
   shell(
     `
     <div class="topbar">
       <p class="level-chip">${COPY.levelLabel(2)}</p>
       <p class="hud" id="map-count">${state.foundCountries.length}/${COUNTRIES.length}</p>
     </div>
-    <section class="arcade-frame">
-      <h2>${COPY.mapTitle}</h2>
-      <p class="help">${COPY.mapHelp}</p>
-    </section>
+    <h2 class="play-title">${COPY.mapTitle}</h2>
     <div class="map-toolbar">
       <button class="btn secondary" data-zoom="in">${COPY.zoomIn}</button>
       <button class="btn secondary" data-zoom="out">${COPY.zoomOut}</button>
@@ -137,7 +181,7 @@ function renderMap() {
     <p class="feedback" id="feedback"></p>
     <button class="btn" data-action="next" ${state.foundCountries.length === COUNTRIES.length ? "" : "disabled"}>${COPY.nextButton}</button>
   `,
-    "screen-map",
+    "screen-map screen-play",
   );
 
   const feedback = app.querySelector("#feedback");
@@ -164,6 +208,11 @@ function renderMap() {
       feedback.className = "feedback is-miss";
       feedback.textContent = COPY.mapMiss;
     },
+    onLoupeChange(open) {
+      if (!open) return;
+      feedback.className = "feedback";
+      feedback.textContent = COPY.mapLoupeHint;
+    },
   });
 
   app.querySelector("[data-zoom=in]").addEventListener("click", () => game.zoomIn());
@@ -178,22 +227,29 @@ function renderMap() {
 }
 
 function renderPacman() {
+  if (!state.started.pacman && !state.pacmanWon) {
+    renderBriefing({
+      level: 3,
+      title: COPY.pacmanTitle,
+      help: COPY.pacmanHelp,
+      challenge: "pacman",
+    });
+    return;
+  }
+
   shell(
     `
     <div class="topbar">
       <p class="level-chip">${COPY.levelLabel(3)}</p>
       <p class="hud" id="pac-hud">${COPY.pellets} 0/30 · ${COPY.lives} 3</p>
     </div>
-    <section class="arcade-frame">
-      <h2>${COPY.pacmanTitle}</h2>
-      <p class="help">${COPY.pacmanHelp}</p>
-    </section>
+    <h2 class="play-title">${COPY.pacmanTitle}</h2>
     <div id="game-root"></div>
     <p class="feedback" id="feedback"></p>
     <button class="btn secondary" data-action="retry" hidden>${COPY.pacmanRetry}</button>
     <button class="btn" data-action="next" hidden>${COPY.finishButton}</button>
   `,
-    "screen-pacman",
+    "screen-pacman screen-play",
   );
 
   const hud = app.querySelector("#pac-hud");
@@ -255,7 +311,7 @@ function birthdayMessage() {
 }
 
 function renderFinal() {
-  const photoSrc = "./arnau.jpg";
+  const photoSrc = assetUrl("arnau.jpg");
   shell(`
     <section class="arcade-frame hero">
       <p class="kicker">Nivell completat</p>
@@ -269,13 +325,13 @@ function renderFinal() {
 
   const img = app.querySelector(".final-photo");
   img.addEventListener("error", () => {
-    img.src = "./arnau-placeholder.svg";
+    img.src = assetUrl("arnau-placeholder.svg");
     img.alt = COPY.photoPlaceholder;
   });
 
   app.querySelector("[data-action=reset]").addEventListener("click", () => {
     state = resetProgress();
-    render();
+    setScreen("start", { replace: true });
   });
 }
 
@@ -288,6 +344,13 @@ function render() {
   else renderStart();
 }
 
+window.addEventListener("popstate", () => {
+  const screen = screenFromPath();
+  state.screen = screen;
+  persist();
+  render();
+});
+
 window.__CAP30__ = {
   getState: () => state,
   go(screen) {
@@ -295,4 +358,4 @@ window.__CAP30__ = {
   },
 };
 
-render();
+setScreen(screenFromPath(), { replace: true });

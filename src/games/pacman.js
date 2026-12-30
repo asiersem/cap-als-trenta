@@ -2,7 +2,8 @@ const TILE = 16;
 const COLS = 15;
 const ROWS = 17;
 const STEP_MS = 150;
-const GHOST_MS = 210;
+const GHOST_MS = 300;
+const GRACE_MS = 1600;
 
 const MAZE = [
   "###############",
@@ -87,11 +88,12 @@ export function mountPacman(root, { onWin, onStatus }) {
 
   let lives = 3;
   let eaten = 0;
-  let running = true;
+  let running = false;
   let lastStep = 0;
   let lastGhost = 0;
   let raf = 0;
   let deadUntil = 0;
+  let graceUntil = 0;
   let won = false;
 
   function emit() {
@@ -138,12 +140,16 @@ export function mountPacman(root, { onWin, onStatus }) {
       const distB = Math.abs(ghost.r + db.r - player.r) + Math.abs(ghost.c + db.c - player.c);
       return distA - distB;
     });
-    if (Math.random() < 0.35) return pool[Math.floor(Math.random() * pool.length)];
+    if (Math.random() < 0.62) return pool[Math.floor(Math.random() * pool.length)];
     return pool[0];
   }
 
   function collide() {
     return ghosts.some((ghost) => ghost.r === player.r && ghost.c === player.c);
+  }
+
+  function beginGrace(now) {
+    graceUntil = now + GRACE_MS;
   }
 
   function loseLife(now) {
@@ -155,6 +161,7 @@ export function mountPacman(root, { onWin, onStatus }) {
       emit();
     } else {
       resetActors();
+      beginGrace(now);
     }
   }
 
@@ -179,7 +186,7 @@ export function mountPacman(root, { onWin, onStatus }) {
           return;
         }
       }
-      if (collide()) {
+      if (now >= graceUntil && collide()) {
         loseLife(now);
         return;
       }
@@ -190,7 +197,7 @@ export function mountPacman(root, { onWin, onStatus }) {
       for (const ghost of ghosts) {
         tryMove(ghost, chooseGhostDir(ghost));
       }
-      if (collide()) loseLife(now);
+      if (now >= graceUntil && collide()) loseLife(now);
     }
   }
 
@@ -224,7 +231,7 @@ export function mountPacman(root, { onWin, onStatus }) {
     const py = player.r * TILE + TILE / 2;
     const mouth = 0.18 + (player.mouth < 4 ? player.mouth : 8 - player.mouth) * 0.08;
     const angle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.dir];
-    ctx.fillStyle = "#ffe14a";
+    ctx.fillStyle = performance.now() < graceUntil ? "#fff4a8" : "#ffe14a";
     ctx.beginPath();
     ctx.moveTo(px, py);
     ctx.arc(px, py, 6.2, angle + mouth, angle + Math.PI * 2 - mouth);
@@ -263,6 +270,7 @@ export function mountPacman(root, { onWin, onStatus }) {
     if (!DIRS[dir] || won) return;
     player.next = dir;
     if (!running && lives <= 0) return;
+    if (!running) beginGrace(performance.now());
     running = true;
   }
 
@@ -315,7 +323,8 @@ export function mountPacman(root, { onWin, onStatus }) {
       lives = 3;
       eaten = 0;
       won = false;
-      running = true;
+      running = false;
+      graceUntil = 0;
       pellets.clear();
       for (const key of placePellets()) pellets.add(key);
       resetActors();

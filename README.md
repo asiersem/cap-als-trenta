@@ -11,9 +11,16 @@ npm run dev
 
 Obre `http://127.0.0.1:5173/`.
 
+Per previsualitzar una prova sense completar les anteriors:
+
+- `/1` sopa de lletres
+- `/2` mapa
+- `/3` laberint
+- `/4` pantalla final
+
 ## Foto final
 
-Posa la foto a `public/arnau.jpg`. Si no hi és, es mostra un marc provisional.
+La foto de la pantalla final és `public/arnau.jpg`.
 
 ## Publicar
 
